@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
-import { DrizzleSqlAnalyzer } from './analyzer';
+import { IDrizzleAnalyzer } from './analyzerInterface';
 
 export class SqlPreviewProvider {
   private sqlDecorations = new Map<string, vscode.TextEditorDecorationType>();
   
-  constructor(private analyzer: DrizzleSqlAnalyzer) {}
+  constructor(private analyzer: IDrizzleAnalyzer) {}
 
   async getDecorations(text: string, document: vscode.TextDocument): Promise<vscode.DecorationOptions[]> {
     const sqlPreviews = await this.analyzer.analyze(text, document.uri);

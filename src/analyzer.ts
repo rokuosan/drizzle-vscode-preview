@@ -1,33 +1,14 @@
 import * as vscode from 'vscode';
 import { DrizzleSchemaParser, SchemaInfo, TableInfo } from './schemaParser';
+import { IDrizzleAnalyzer, SqlPreview } from './analyzerInterface';
 
-export interface SqlPreview {
-  line: number;
-  sql: string;
-  position: vscode.Position;
-}
-
-export class DrizzleSqlAnalyzer {
+export class DrizzleSqlAnalyzer implements IDrizzleAnalyzer {
   private schemaParser: DrizzleSchemaParser;
   private schemaCache: Map<string, SchemaInfo> = new Map();
 
   constructor() {
     this.schemaParser = new DrizzleSchemaParser();
   }
-  private drizzlePatterns = [
-    // 基本的なクエリパターン
-    /db\.(select|insert|update|delete|selectDistinct)\(/,
-    // fromメソッド
-    /\.from\s*\(/,
-    // whereメソッド
-    /\.where\s*\(/,
-    // joinメソッド
-    /\.(innerJoin|leftJoin|rightJoin|fullJoin)\s*\(/,
-    // その他のメソッド
-    /\.(orderBy|groupBy|having|limit|offset)\s*\(/,
-    // Drizzle Query API パターン
-    /db\.query\.\w+\.(findMany|findFirst|findUnique|create|createMany|update|delete|deleteMany|count|aggregate)\s*\(/
-  ];
 
   async analyze(text: string, documentUri?: vscode.Uri): Promise<SqlPreview[]> {
     const previews: SqlPreview[] = [];
@@ -36,15 +17,29 @@ export class DrizzleSqlAnalyzer {
     // スキーマ情報を取得
     const schemaInfo = await this.getSchemaInfo(documentUri?.fsPath || '');
 
+    // 複数行にまたがるクエリを適切に処理するため、処理済みの行を追跡
+    const processedLines = new Set<number>();
+
     lines.forEach((line, lineIndex) => {
-      // Drizzleクエリを検出
-      if (this.isDrizzleQuery(line)) {
+      // すでに処理済みの行はスキップ
+      if (processedLines.has(lineIndex)) {
+        return;
+      }
+
+      // Drizzleクエリの開始を検出
+      if (this.isQueryStart(line)) {
         const sql = this.generateSqlPreview(line, lines, lineIndex, schemaInfo);
-        if (sql) {
+        if (sql && sql !== '/* ... */') {
           previews.push({
             line: lineIndex,
             sql: sql,
             position: new vscode.Position(lineIndex, 0)
+          });
+          
+          // このクエリに含まれる行をマーク
+          const queryLines = this.extractFullQuery(lines, lineIndex);
+          queryLines.forEach((_, idx) => {
+            processedLines.add(lineIndex + idx);
           });
         }
       }
@@ -65,19 +60,27 @@ export class DrizzleSqlAnalyzer {
     return schemaInfo;
   }
 
-  private isDrizzleQuery(line: string): boolean {
-    const result = this.drizzlePatterns.some(pattern => {
-      pattern.lastIndex = 0; // Reset regex state
-      return pattern.test(line);
-    });
+  private isQueryStart(line: string): boolean {
+    // クエリの開始を検出
+    const trimmed = line.trim();
     
-    // デバッグ: Query API パターンを特別にチェック
-    if (line.includes('db.query.')) {
-      console.log('Found db.query line:', line);
-      console.log('Pattern match result:', result);
+    // 1. 直接のDB呼び出し: db.select(), await db.insert(), etc.
+    if (/^\s*await\s+db\.(select|insert|update|delete|query)/.test(trimmed) ||
+        /^\s*db\.(select|insert|update|delete|query)/.test(trimmed)) {
+      return true;
     }
     
-    return result;
+    // 2. 変数宣言付き: const users = await db.select()
+    if (/^\s*(const|let|var)\s+\w+\s*=\s*await\s+db\.(select|insert|update|delete|query)/.test(trimmed)) {
+      return true;
+    }
+    
+    // 3. 複数行開始: const result = await db (次の行で.select()等が続く)
+    if (/^\s*(const|let|var)\s+\w+\s*=\s*await\s+db\s*$/.test(trimmed)) {
+      return true;
+    }
+    
+    return false;
   }
 
   private generateSqlPreview(line: string, lines: string[], startIndex: number, schemaInfo: SchemaInfo): string | null {
@@ -98,13 +101,25 @@ export class DrizzleSqlAnalyzer {
     const result: string[] = [lines[startIndex]];
     let openParens = (lines[startIndex].match(/\(/g) || []).length;
     let closeParens = (lines[startIndex].match(/\)/g) || []).length;
+    let openBraces = (lines[startIndex].match(/\{/g) || []).length;
+    let closeBraces = (lines[startIndex].match(/\}/g) || []).length;
     let i = startIndex + 1;
 
-    // バランスが取れるまで行を追加
-    while (openParens > closeParens && i < lines.length) {
-      result.push(lines[i]);
-      openParens += (lines[i].match(/\(/g) || []).length;
-      closeParens += (lines[i].match(/\)/g) || []).length;
+    // セミコロンで終わる行を見つけるか、括弧のバランスが取れるまで続ける
+    while (i < lines.length) {
+      const line = lines[i];
+      result.push(line);
+      
+      openParens += (line.match(/\(/g) || []).length;
+      closeParens += (line.match(/\)/g) || []).length;
+      openBraces += (line.match(/\{/g) || []).length;
+      closeBraces += (line.match(/\}/g) || []).length;
+      
+      // セミコロンで終わってバランスが取れていたら終了
+      if (line.trim().endsWith(';') && openParens === closeParens && openBraces === closeBraces) {
+        break;
+      }
+      
       i++;
     }
 
@@ -163,7 +178,17 @@ export class DrizzleSqlAnalyzer {
     }
     
     // Handle DELETE queries
-    if (query.includes('db.delete()') || query.match(/db\.delete\s*\(\s*\)/)) {
+    if (query.includes('db.delete(')) {
+      const tableMatch = query.match(/db\.delete\s*\(\s*(\w+)\s*\)/);
+      if (tableMatch) {
+        tableObjectName = tableMatch[1];
+        tableName = this.schemaParser.getTableName(tableObjectName, schemaInfo);
+      } else {
+        // Fallback for db.delete() without table parameter
+        if (!tableName) {
+          tableName = 'unknown_table';
+        }
+      }
       sql = `DELETE FROM ${quote}${tableName}${quote}`;
     }
 

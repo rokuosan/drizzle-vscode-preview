@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DrizzleSqlAnalyzer } from './analyzer';
+import { AstDrizzleAnalyzer } from './astAnalyzer';
 import { SqlPreviewProvider } from './previewProvider';
 import { DrizzleSqlCodeLensProvider } from './codeLensProvider';
 
@@ -9,7 +9,7 @@ let isEnabled = true;
 let decorationType: vscode.TextEditorDecorationType;
 
 export function activate(context: vscode.ExtensionContext) {
-  const analyzer = new DrizzleSqlAnalyzer();
+  const analyzer = new AstDrizzleAnalyzer();
   sqlPreviewProvider = new SqlPreviewProvider(analyzer);
   codeLensProvider = new DrizzleSqlCodeLensProvider(analyzer);
 

@@ -9,6 +9,6 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "exclude": ["node_modules", ".vscode-test"],
+  "exclude": ["node_modules", ".vscode-test", "src/**/*.test.ts", "src/__tests__", "src/__mocks__"],
   "include": ["src"]
 }

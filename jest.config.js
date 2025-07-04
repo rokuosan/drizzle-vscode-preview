@@ -5,7 +5,17 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   transform: {
-    '^.+\\.ts$': 'ts-jest',
+    '^.+\\.ts$': ['ts-jest', {
+      tsconfig: {
+        module: 'commonjs',
+        target: 'ES2020',
+        lib: ['ES2020'],
+        sourceMap: true,
+        strict: true,
+        skipLibCheck: true,
+        esModuleInterop: true,
+      },
+    }],
   },
   moduleFileExtensions: ['ts', 'js', 'json'],
   collectCoverage: true,
@@ -24,17 +34,5 @@ module.exports = {
     '/node_modules/',
     '/out/',
   ],
-  globals: {
-    'ts-jest': {
-      tsconfig: {
-        module: 'commonjs',
-        target: 'ES2020',
-        lib: ['ES2020'],
-        sourceMap: true,
-        strict: true,
-        skipLibCheck: true,
-        esModuleInterop: true,
-      },
-    },
-  },
+  setupFilesAfterEnv: ['<rootDir>/src/__tests__/setup.ts'],
 };
