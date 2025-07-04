@@ -1,0 +1,76 @@
+{
+  "name": "drizzle-sql-preview",
+  "displayName": "Drizzle SQL Preview",
+  "description": "Preview generated SQL from Drizzle ORM queries inline",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:javascript"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "drizzle-sql-preview.togglePreview",
+        "title": "Toggle Drizzle SQL Preview"
+      }
+    ],
+    "configuration": {
+      "title": "Drizzle SQL Preview",
+      "properties": {
+        "drizzleSqlPreview.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable/disable SQL preview"
+        },
+        "drizzleSqlPreview.dialect": {
+          "type": "string",
+          "default": "postgresql",
+          "enum": [
+            "postgresql",
+            "mysql",
+            "sqlite"
+          ],
+          "description": "SQL dialect for preview"
+        },
+        "drizzleSqlPreview.displayMode": {
+          "type": "string",
+          "default": "codeLens",
+          "enum": [
+            "codeLens",
+            "decoration"
+          ],
+          "description": "How to display SQL preview (codeLens: above line, decoration: inline)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "test:unit": "jest --testPathPattern=__tests__",
+    "test:integration": "node ./out/test/runTest.js"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "16.x",
+    "@types/vscode": "^1.74.0",
+    "@vscode/test-electron": "^2.5.2",
+    "jest": "^30.0.4",
+    "ts-jest": "^29.4.0",
+    "typescript": "^4.9.4"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.29.0"
+  }
+}

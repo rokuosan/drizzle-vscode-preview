@@ -1,0 +1,10 @@
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - task -all
+  
+  clean:
+    cmds:
+      - rm -r out
